@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import "./App.scss";
-import suncalc from "suncalc";
+import * as suncalc from "suncalc";
 
 interface Coordinates {
   latitude: number;
@@ -9,8 +9,8 @@ interface Coordinates {
 
 interface SundialInfo {
   dayPercent: number;
-  dawnPercent: number;
-  duskPercent: number;
+  dawnPercent: number | null;
+  duskPercent: number | null;
   sunAngle: number;
 }
 
@@ -41,7 +41,7 @@ function sunAngleSlices(location: Coordinates, date: Date, slices = 72) {
       location.latitude || 0,
       location.longitude || 0
     );
-    xs.push((p.altitude / Math.PI) * 180);
+    xs.push(p.altitude);
   }
   return xs;
 }
@@ -116,7 +116,7 @@ function SundialDisplay(props: SundialDisplayProps) {
   }
 
   const faceStroke = `currentColor`;
-  const rgb = sunAngleToColor((props.info.sunAngle * 180) / Math.PI);
+  const rgb = sunAngleToColor(props.info.sunAngle);
   return (
     <svg viewBox="0 0 100 100" className="SundialDisplay">
       <g shapeRendering="crispEdges" clipPath="circle(50%)">
@@ -143,12 +143,16 @@ function SundialDisplay(props: SundialDisplayProps) {
       <PolarTransform a={0} r={circle.r}>
         <line y1={-3} stroke={faceStroke} />
       </PolarTransform>
-      <PolarTransform a={props.info.duskPercent} r={circle.r}>
-        <line y1={-3} stroke={faceStroke} />
-      </PolarTransform>
-      <PolarTransform a={props.info.dawnPercent} r={circle.r}>
-        <line y1={-3} stroke={faceStroke} />
-      </PolarTransform>
+      {props.info.duskPercent !== null && (
+        <PolarTransform a={props.info.duskPercent} r={circle.r}>
+          <line y1={-3} stroke={faceStroke} />
+        </PolarTransform>
+      )}
+      {props.info.dawnPercent !== null && (
+        <PolarTransform a={props.info.dawnPercent} r={circle.r}>
+          <line y1={-3} stroke={faceStroke} />
+        </PolarTransform>
+      )}
       <PolarTransform a={props.info.dayPercent} r={circle.r}>
         <circle
           r="2"
@@ -171,14 +175,15 @@ export function Sundial(props: SundialProps) {
     props.location.latitude,
     props.location.longitude
   );
-  const dayPercent =
-    ((props.date - times.solarNoon.getTime()) / msInDay + 1) % 1;
-  // sun percentage is the time between civil dawn and dusk as percentage of day
+  const solarNoon = times.solarNoon ?? new Date(props.date);
+  const solarNoonMs = solarNoon.getTime();
+  const dayPercent = ((props.date - solarNoonMs) / msInDay + 1) % 1;
 
+  // Sun percentage is the time between civil dawn and dusk as percentage of day
   const dawnPercent =
-    (times.dawn.getTime() - times.solarNoon.getTime() + 1) / msInDay;
+    times.dawn !== null ? (times.dawn.getTime() - solarNoonMs + 1) / msInDay : null;
   const duskPercent =
-    (times.dusk.getTime() - times.solarNoon.getTime()) / msInDay;
+    times.dusk !== null ? (times.dusk.getTime() - solarNoonMs) / msInDay : null;
   const sunAngle = suncalc.getPosition(
     new Date(props.date),
     props.location.latitude,
@@ -190,7 +195,7 @@ export function Sundial(props: SundialProps) {
     duskPercent: duskPercent,
     sunAngle: sunAngle,
   };
-  const slices = sunAngleSlices(props.location, times.solarNoon);
+  const slices = sunAngleSlices(props.location, solarNoon);
 
   return (
     <div className="App">
